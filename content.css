@@ -1,0 +1,130 @@
+.bilingual-replaced {
+  color: #e74c3c;
+  border-bottom: 1px dashed #e74c3c;
+  cursor: help;
+  transition: all 0.2s ease;
+  padding: 0 2px;
+  border-radius: 2px;
+}
+
+.bilingual-replaced:hover {
+  background-color: rgba(231, 76, 60, 0.1);
+}
+
+.bilingual-hover-card {
+  position: absolute;
+  display: none;
+  background: #ffffff;
+  border: 1px solid #e0e0e0;
+  border-radius: 12px;
+  padding: 16px;
+  min-width: 280px;
+  max-width: 360px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+  z-index: 999999;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  animation: bilingual-fadeIn 0.2s ease;
+}
+
+@keyframes bilingual-fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.bilingual-card-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.bilingual-word {
+  font-size: 20px;
+  font-weight: 600;
+  color: #1a1a1a;
+}
+
+.bilingual-level {
+  font-size: 12px;
+  padding: 2px 8px;
+  background: #f0f0f0;
+  border-radius: 4px;
+  color: #666;
+}
+
+.bilingual-phonetic {
+  color: #888;
+  font-size: 13px;
+  margin-bottom: 8px;
+  font-style: italic;
+}
+
+.bilingual-definition {
+  color: #333;
+  font-size: 14px;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #eee;
+}
+
+.bilingual-example {
+  background: #f8f9fa;
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+
+.bilingual-example-en {
+  color: #1a1a1a;
+  font-size: 13px;
+  margin-bottom: 4px;
+  font-style: italic;
+}
+
+.bilingual-example-zh {
+  color: #666;
+  font-size: 12px;
+}
+
+.bilingual-card-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.bilingual-btn-know,
+.bilingual-btn-unknown {
+  flex: 1;
+  padding: 8px 12px;
+  border: none;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.bilingual-btn-know {
+  background: #1a1a1a;
+  color: #ffffff;
+}
+
+.bilingual-btn-know:hover {
+  background: #333;
+}
+
+.bilingual-btn-unknown {
+  background: #f0f0f0;
+  color: #333;
+}
+
+.bilingual-btn-unknown:hover {
+  background: #e0e0e0;
+}

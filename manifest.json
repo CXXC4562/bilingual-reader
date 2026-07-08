@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Bilingual Reader - 沉浸式双语阅读",
+  "version": "1.0.0",
+  "description": "网页中文词替换为外语，沉浸式学习英语日语",
+  "permissions": ["storage", "activeTab"],
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["words.js", "content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "background": {
+    "service_worker": "background.js"
+  }
+}

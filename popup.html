@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bilingual Reader</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="logo">
+        <span class="logo-icon">📖</span>
+        <h1>Bilingual Reader</h1>
+      </div>
+      <div class="toggle-switch">
+        <input type="checkbox" id="enableToggle" checked>
+        <label for="enableToggle"></label>
+      </div>
+    </header>
+
+    <div class="status-bar">
+      <span class="status-text">已替换: <span id="replacedCount">0</span> 个词</span>
+      <span class="status-text">词库: <span id="wordCount">0</span> 个词</span>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="settings">设置</button>
+      <button class="tab" data-tab="stats">学习统计</button>
+      <button class="tab" data-tab="export">导入导出</button>
+    </div>
+
+    <div class="tab-content active" id="settings">
+      <div class="section">
+        <h3>语言选择</h3>
+        <div class="checkbox-group">
+          <label class="checkbox-label">
+            <input type="checkbox" name="language" value="en" checked>
+            <span class="checkbox-custom"></span>
+            英语
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" name="language" value="ja">
+            <span class="checkbox-custom"></span>
+            日语
+          </label>
+        </div>
+      </div>
+
+      <div class="section">
+        <h3>英语级别</h3>
+        <div class="checkbox-group en-levels">
+          <label class="checkbox-label">
+            <input type="checkbox" name="level" value="高考" checked>
+            <span class="checkbox-custom"></span>
+            高考
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" name="level" value="四级">
+            <span class="checkbox-custom"></span>
+            四级
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" name="level" value="六级">
+            <span class="checkbox-custom"></span>
+            六级
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" name="level" value="考研">
+            <span class="checkbox-custom"></span>
+            考研
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" name="level" value="托福">
+            <span class="checkbox-custom"></span>
+            托福
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" name="level" value="雅思">
+            <span class="checkbox-custom"></span>
+            雅思
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" name="level" value="GRE">
+            <span class="checkbox-custom"></span>
+            GRE
+          </label>
+        </div>
+      </div>
+
+      <div class="section">
+        <h3>日语级别</h3>
+        <div class="checkbox-group ja-levels">
+          <label class="checkbox-label">
+            <input type="checkbox" name="level" value="JLPT N5">
+            <span class="checkbox-custom"></span>
+            JLPT N5
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" name="level" value="JLPT N4">
+            <span class="checkbox-custom"></span>
+            JLPT N4
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" name="level" value="JLPT N3">
+            <span class="checkbox-custom"></span>
+            JLPT N3
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" name="level" value="JLPT N2">
+            <span class="checkbox-custom"></span>
+            JLPT N2
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" name="level" value="JLPT N1">
+            <span class="checkbox-custom"></span>
+            JLPT N1
+          </label>
+        </div>
+      </div>
+
+      <div class="section">
+        <h3>替换密度: <span id="densityValue">10%</span></h3>
+        <input type="range" id="densitySlider" min="5" max="60" value="10" step="5">
+        <div class="density-labels">
+          <span>5%</span>
+          <span>30%</span>
+          <span>60%</span>
+        </div>
+      </div>
+
+      <div class="section">
+        <h3>显示选项</h3>
+        <div class="checkbox-group">
+          <label class="checkbox-label">
+            <input type="checkbox" id="showPhonetic" checked>
+            <span class="checkbox-custom"></span>
+            显示音标
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="showExample" checked>
+            <span class="checkbox-custom"></span>
+            显示例句
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-content" id="stats">
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-number" id="totalWords">0</div>
+          <div class="stat-label">已学单词</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-number" id="knownWords">0</div>
+          <div class="stat-label">已掌握</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-number" id="unknownWords">0</div>
+          <div class="stat-label">待复习</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-number" id="masteryRate">0%</div>
+          <div class="stat-label">掌握率</div>
+        </div>
+      </div>
+
+      <div class="section">
+        <h3>7日学习趋势</h3>
+        <div class="chart-container">
+          <canvas id="trendChart"></canvas>
+        </div>
+      </div>
+
+      <div class="section">
+        <h3>待复习单词</h3>
+        <div class="review-list" id="reviewList">
+          <p class="empty-text">暂无待复习单词</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-content" id="export">
+      <div class="section">
+        <h3>导出数据</h3>
+        <p class="desc">导出词库和学习记录，可用于备份或迁移</p>
+        <div class="btn-group">
+          <button class="btn btn-primary" id="exportJSON">导出 JSON</button>
+          <button class="btn btn-secondary" id="exportCSV">导出 CSV</button>
+        </div>
+      </div>
+
+      <div class="section">
+        <h3>导入数据</h3>
+        <p class="desc">从备份文件恢复词库和学习记录</p>
+        <div class="file-input-wrapper">
+          <input type="file" id="importFile" accept=".json,.csv">
+          <label for="importFile" class="btn btn-secondary">选择文件</label>
+        </div>
+      </div>
+
+      <div class="section">
+        <h3>黑名单管理</h3>
+        <p class="desc">在这些网站上不启用替换功能</p>
+        <div class="blacklist-input">
+          <input type="text" id="blacklistInput" placeholder="输入域名，如 example.com">
+          <button class="btn btn-primary" id="addBlacklist">添加</button>
+        </div>
+        <div class="blacklist-list" id="blacklistList"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="words.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
