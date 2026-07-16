@@ -83,7 +83,8 @@ chrome.runtime.onMessage.addListener(function(request, sender, sendResponse) {
             original: d.original,
             lang: d.lang,
             level: d.level,
-            known: d.known
+            known: d.known,
+            nextReview: d.nextReview
           });
         }
       });

@@ -8,6 +8,12 @@ let settings = {
   showExample: true
 };
 
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
 async function loadSettings() {
   try {
     const result = await chrome.storage.local.get('settings');
@@ -72,6 +78,20 @@ async function saveSettings() {
   }
 }
 
+async function loadStatus() {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab) return;
+    chrome.tabs.sendMessage(tab.id, { action: 'getStatus' }, (response) => {
+      if (chrome.runtime.lastError || !response) return;
+      document.getElementById('replacedCount').textContent = response.replacedCount;
+      document.getElementById('wordCount').textContent = response.wordCount;
+    });
+  } catch (e) {
+    console.log('获取状态失败');
+  }
+}
+
 async function loadStats() {
   try {
     const result = await chrome.storage.local.get('learningProgress');
@@ -129,6 +149,7 @@ function updateReviewList(progress) {
   
   const reviewWords = Object.values(progress)
     .filter(p => p.nextReview <= now || !p.known)
+    .sort((a, b) => (a.nextReview || 0) - (b.nextReview || 0))
     .slice(0, 10);
   
   if (reviewWords.length === 0) {
@@ -138,8 +159,8 @@ function updateReviewList(progress) {
   
   list.innerHTML = reviewWords.map(word => `
     <div class="review-item">
-      <span class="review-word">${word.word}</span>
-      <span class="review-meaning">${word.original}</span>
+      <span class="review-word">${escapeHtml(word.word)}</span>
+      <span class="review-meaning">${escapeHtml(word.original)}</span>
     </div>
   `).join('');
 }
@@ -152,12 +173,14 @@ async function updateBlacklist() {
     return;
   }
   
-  list.innerHTML = settings.blacklist.map(site => `
+  list.innerHTML = settings.blacklist.map(site => {
+    const safe = escapeHtml(site);
+    return `
     <div class="blacklist-item">
-      <span>${site}</span>
-      <button class="blacklist-remove" data-site="${site}">×</button>
-    </div>
-  `).join('');
+      <span>${safe}</span>
+      <button class="blacklist-remove" data-site="${safe}">×</button>
+    </div>`;
+  }).join('');
   
   list.querySelectorAll('.blacklist-remove').forEach(btn => {
     btn.addEventListener('click', async () => {
@@ -339,7 +362,15 @@ async function importFile(e) {
       }
       
       alert('导入成功！');
-      loadSettings();
+      await loadSettings();
+      
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (tab) {
+        chrome.tabs.sendMessage(tab.id, {
+          action: 'updateSettings',
+          settings: settings
+        }).catch(() => {});
+      }
     } catch (err) {
       alert('导入失败: ' + err.message);
     }
@@ -350,5 +381,6 @@ async function importFile(e) {
 
 document.addEventListener('DOMContentLoaded', () => {
   loadSettings();
+  loadStatus();
   initEventListeners();
 });

@@ -3,7 +3,7 @@
 
   let settings = {
     enabled: true,
-    density: 0.1,
+    density: 10,
     languages: ['en'],
     levels: ['高考'],
     blacklist: [],
@@ -15,6 +15,14 @@
   let processedNodes = new WeakSet();
   let hoverCard = null;
   let currentWord = null;
+
+  function isBlacklisted() {
+    if (!settings.blacklist || settings.blacklist.length === 0) return false;
+    const hostname = location.hostname;
+    return settings.blacklist.some(site => {
+      return hostname === site || hostname.endsWith('.' + site);
+    });
+  }
 
   async function loadSettings() {
     try {
@@ -39,7 +47,7 @@
             WORD_DATABASE[lang][level].forEach(word => {
               const key = word.zh;
               const displayWord = lang === 'ja' ? word.ja : word.en;
-              wordMap.set(key, { 
+              const entry = { 
                 zh: word.zh, 
                 display: displayWord, 
                 phonetic: word.phonetic || word.romaji || '', 
@@ -49,7 +57,12 @@
                 exampleZh: word.exampleZh || '', 
                 lang, 
                 level 
-              });
+              };
+              if (wordMap.has(key)) {
+                wordMap.get(key).push(entry);
+              } else {
+                wordMap.set(key, [entry]);
+              }
             });
           }
         });
@@ -57,14 +70,19 @@
     });
   }
 
+  function pickRandomEntry(entries) {
+    return entries[Math.floor(Math.random() * entries.length)];
+  }
+
   function shouldReplace() {
-    return settings.enabled && wordMap.size > 0;
+    return settings.enabled && wordMap.size > 0 && !isBlacklisted();
   }
 
   function getRandomWord() {
-    const words = Array.from(wordMap.values());
-    if (words.length === 0) return null;
-    return words[Math.floor(Math.random() * words.length)];
+    const allEntries = [];
+    wordMap.forEach(entries => allEntries.push(...entries));
+    if (allEntries.length === 0) return null;
+    return allEntries[Math.floor(Math.random() * allEntries.length)];
   }
 
   function shouldReplaceThisWord() {
@@ -77,29 +95,43 @@
     if (!textNode.nodeValue.trim()) return;
 
     const text = textNode.nodeValue;
-    let hasReplaced = false;
-    let newText = text;
-    const replacements = [];
+    const matches = [];
 
-    wordMap.forEach((wordData, chinese) => {
+    wordMap.forEach((entries, chinese) => {
       if (text.includes(chinese) && shouldReplaceThisWord()) {
-        replacements.push({ chinese, wordData });
+        const index = text.indexOf(chinese);
+        if (index !== -1) {
+          const wordData = pickRandomEntry(entries);
+          matches.push({ chinese, wordData, index, length: chinese.length });
+        }
       }
     });
 
-    if (replacements.length === 0) return;
+    if (matches.length === 0) return;
 
-    replacements.sort((a, b) => b.chinese.length - a.chinese.length);
+    matches.sort((a, b) => {
+      if (a.index !== b.index) return a.index - b.index;
+      return b.length - a.length;
+    });
+
+    const replacements = [];
+    let lastEnd = 0;
+    matches.forEach(m => {
+      if (m.index >= lastEnd) {
+        replacements.push(m);
+        lastEnd = m.index + m.length;
+      }
+    });
 
     const fragment = document.createDocumentFragment();
     let lastIndex = 0;
+    const newNodes = [];
 
-    replacements.forEach(({ chinese, wordData }) => {
-      const index = text.indexOf(chinese, lastIndex);
-      if (index === -1) return;
-
+    replacements.forEach(({ chinese, wordData, index }) => {
       if (index > lastIndex) {
-        fragment.appendChild(document.createTextNode(text.slice(lastIndex, index)));
+        const tn = document.createTextNode(text.slice(lastIndex, index));
+        newNodes.push(tn);
+        fragment.appendChild(tn);
       }
 
       const span = document.createElement('span');
@@ -118,29 +150,43 @@
 
       fragment.appendChild(span);
       lastIndex = index + chinese.length;
-      hasReplaced = true;
     });
 
     if (lastIndex < text.length) {
-      fragment.appendChild(document.createTextNode(text.slice(lastIndex)));
+      const tn = document.createTextNode(text.slice(lastIndex));
+      newNodes.push(tn);
+      fragment.appendChild(tn);
     }
 
-    if (hasReplaced) {
+    if (replacements.length > 0) {
+      newNodes.forEach(n => processedNodes.add(n));
       textNode.parentNode.replaceChild(fragment, textNode);
       processedNodes.add(textNode);
     }
   }
 
+  const BATCH_SIZE = 50;
+
+  const SKIP_TAGS = ['SCRIPT', 'STYLE', 'TEXTAREA', 'INPUT', 'CODE', 'PRE', 'IFRAME'];
+
   function processElement(element) {
-    const skipTags = ['SCRIPT', 'STYLE', 'TEXTAREA', 'INPUT', 'CODE', 'PRE', 'IFRAME'];
-    if (skipTags.includes(element.tagName)) return;
+    if (SKIP_TAGS.includes(element.tagName)) return;
     if (element.classList && element.classList.contains('bilingual-replaced')) return;
     if (element.classList && element.classList.contains('bilingual-hover-card')) return;
+    if (!shouldReplace()) return;
 
     const walker = document.createTreeWalker(
       element,
       NodeFilter.SHOW_TEXT,
-      null,
+      {
+        acceptNode(node) {
+          const parent = node.parentElement;
+          if (!parent) return NodeFilter.FILTER_REJECT;
+          if (parent.closest('script,style,textarea,input,code,pre,iframe')) return NodeFilter.FILTER_REJECT;
+          if (parent.closest('.bilingual-replaced')) return NodeFilter.FILTER_REJECT;
+          return NodeFilter.FILTER_ACCEPT;
+        }
+      },
       false
     );
 
@@ -150,7 +196,28 @@
       textNodes.push(node);
     }
 
-    textNodes.forEach(processTextNode);
+    processBatch(textNodes, 0);
+  }
+
+  function processBatch(nodes, startIndex) {
+    const endIndex = Math.min(startIndex + BATCH_SIZE, nodes.length);
+    
+    for (let i = startIndex; i < endIndex; i++) {
+      processTextNode(nodes[i]);
+    }
+
+    if (endIndex < nodes.length) {
+      const next = endIndex;
+      scheduleIdle(() => processBatch(nodes, next));
+    }
+  }
+
+  function scheduleIdle(fn) {
+    if (typeof requestIdleCallback !== 'undefined') {
+      requestIdleCallback(fn, { timeout: 200 });
+    } else {
+      setTimeout(fn, 16);
+    }
   }
 
   function createHoverCard() {
@@ -187,6 +254,8 @@
       hideHoverCard();
     });
 
+    attachCardListeners();
+
     return hoverCard;
   }
 
@@ -206,11 +275,26 @@
 
     card.querySelector('.bilingual-word').textContent = element.dataset.word;
     card.querySelector('.bilingual-level').textContent = element.dataset.level;
-    card.querySelector('.bilingual-phonetic').textContent = element.dataset.phonetic;
+    
+    const phoneticEl = card.querySelector('.bilingual-phonetic');
+    if (settings.showPhonetic && element.dataset.phonetic) {
+      phoneticEl.textContent = element.dataset.phonetic;
+      phoneticEl.style.display = 'block';
+    } else {
+      phoneticEl.style.display = 'none';
+    }
+    
     card.querySelector('.bilingual-definition').textContent = 
-      `${element.dataset.pos} ${element.dataset.def}`;
-    card.querySelector('.bilingual-example-en').textContent = element.dataset.example;
-    card.querySelector('.bilingual-example-zh').textContent = element.dataset.exampleZh;
+      `${element.dataset.pos} ${element.dataset.def}`.trim();
+    
+    const exampleEl = card.querySelector('.bilingual-example');
+    if (settings.showExample && element.dataset.example) {
+      card.querySelector('.bilingual-example-en').textContent = element.dataset.example;
+      card.querySelector('.bilingual-example-zh').textContent = element.dataset.exampleZh;
+      exampleEl.style.display = 'block';
+    } else {
+      exampleEl.style.display = 'none';
+    }
 
     const rect = element.getBoundingClientRect();
     card.style.display = 'block';
@@ -283,37 +367,54 @@
     }
   }
 
+  let hoverTimeout = null;
+
   function initEventListeners() {
     document.addEventListener('mouseover', (e) => {
       const target = e.target.closest('.bilingual-replaced');
       if (target) {
+        if (hoverTimeout) {
+          clearTimeout(hoverTimeout);
+          hoverTimeout = null;
+        }
         showHoverCard(target, e);
       }
     });
 
     document.addEventListener('mouseout', (e) => {
       const target = e.target.closest('.bilingual-replaced');
-      const card = e.target.closest('.bilingual-hover-card');
-      if (target || card) {
-        setTimeout(() => {
-          if (!hoverCard?.matches(':hover') && 
-              !document.querySelector('.bilingual-replaced:hover')) {
+      if (target) {
+        hoverTimeout = setTimeout(() => {
+          if (hoverCard && !hoverCard.matches(':hover')) {
             hideHoverCard();
           }
-        }, 200);
+          hoverTimeout = null;
+        }, 300);
+      }
+    });
+  }
+
+  function attachCardListeners() {
+    if (!hoverCard || hoverCard._listenersAttached) return;
+    hoverCard._listenersAttached = true;
+
+    hoverCard.addEventListener('mouseenter', () => {
+      if (hoverTimeout) {
+        clearTimeout(hoverTimeout);
+        hoverTimeout = null;
       }
     });
 
-    if (hoverCard) {
-      hoverCard.addEventListener('mouseleave', () => {
-        setTimeout(() => {
-          if (!document.querySelector('.bilingual-replaced:hover')) {
-            hideHoverCard();
-          }
-        }, 200);
-      });
-    }
+    hoverCard.addEventListener('mouseleave', () => {
+      hoverTimeout = setTimeout(() => {
+        hideHoverCard();
+        hoverTimeout = null;
+      }, 300);
+    });
   }
+
+  let mutationQueue = [];
+  let mutationTimer = null;
 
   function observeDOMChanges() {
     const observer = new MutationObserver((mutations) => {
@@ -321,18 +422,39 @@
         if (mutation.type === 'childList') {
           mutation.addedNodes.forEach((node) => {
             if (node.nodeType === Node.ELEMENT_NODE) {
-              processElement(node);
+              if (node.classList && (node.classList.contains('bilingual-replaced') || node.classList.contains('bilingual-hover-card'))) return;
+              if (node.closest && node.closest('.bilingual-replaced')) return;
+              mutationQueue.push({ type: 'element', node });
             } else if (node.nodeType === Node.TEXT_NODE) {
-              processTextNode(node);
+              if (node.parentElement && node.parentElement.closest('.bilingual-replaced')) return;
+              mutationQueue.push({ type: 'text', node });
             }
           });
         }
       });
+
+      if (mutationTimer) clearTimeout(mutationTimer);
+      mutationTimer = setTimeout(flushMutationQueue, 150);
     });
 
     observer.observe(document.body, {
       childList: true,
       subtree: true
+    });
+  }
+
+  function flushMutationQueue() {
+    const queue = mutationQueue;
+    mutationQueue = [];
+    mutationTimer = null;
+
+    queue.forEach(({ type, node }) => {
+      if (!node.isConnected) return;
+      if (type === 'element') {
+        processElement(node);
+      } else {
+        processTextNode(node);
+      }
     });
   }
 
@@ -373,10 +495,10 @@
 
   async function init() {
     await loadSettings();
+    initEventListeners();
+    observeDOMChanges();
     if (settings.enabled) {
       processElement(document.body);
-      initEventListeners();
-      observeDOMChanges();
     }
   }
 
