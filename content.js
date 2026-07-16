@@ -183,7 +183,7 @@
           const parent = node.parentElement;
           if (!parent) return NodeFilter.FILTER_REJECT;
           if (parent.closest('script,style,textarea,input,code,pre,iframe')) return NodeFilter.FILTER_REJECT;
-          if (parent.closest('.bilingual-replaced')) return NodeFilter.FILTER_REJECT;
+          if (parent.closest('.bilingual-replaced, .bilingual-hover-card')) return NodeFilter.FILTER_REJECT;
           return NodeFilter.FILTER_ACCEPT;
         }
       },
@@ -423,10 +423,10 @@
           mutation.addedNodes.forEach((node) => {
             if (node.nodeType === Node.ELEMENT_NODE) {
               if (node.classList && (node.classList.contains('bilingual-replaced') || node.classList.contains('bilingual-hover-card'))) return;
-              if (node.closest && node.closest('.bilingual-replaced')) return;
+              if (node.closest && node.closest('.bilingual-replaced, .bilingual-hover-card')) return;
               mutationQueue.push({ type: 'element', node });
             } else if (node.nodeType === Node.TEXT_NODE) {
-              if (node.parentElement && node.parentElement.closest('.bilingual-replaced')) return;
+              if (node.parentElement && node.parentElement.closest('.bilingual-replaced, .bilingual-hover-card')) return;
               mutationQueue.push({ type: 'text', node });
             }
           });

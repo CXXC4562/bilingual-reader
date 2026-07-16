@@ -13,12 +13,11 @@ import io
 import json
 import os
 import urllib.request
-import zipfile
 
 TEMP_DIR = os.path.join(os.path.dirname(__file__), 'temp_dict')
 OUTPUT_FILE = os.path.join(os.path.dirname(__file__), 'words.js')
 
-ECDICT_URL = 'https://github.com/skywind3000/ECDICT/releases/download/1.0.28/ecdict-csv.zip'
+ECDICT_URL = 'https://raw.githubusercontent.com/skywind3000/ECDICT/master/ecdict.csv'
 
 TAG_MAP = {
     'gk': '高考',
@@ -34,33 +33,35 @@ MAX_PER_LEVEL = 500
 
 
 def download_ecdict():
-    zip_path = os.path.join(TEMP_DIR, 'ecdict.zip')
-    if os.path.exists(zip_path):
+    csv_path = os.path.join(TEMP_DIR, 'ecdict.csv')
+    if os.path.exists(csv_path):
         print('  ECDICT 已下载，跳过')
-        return zip_path
+        return csv_path
 
-    print('  下载 ECDICT...')
+    print('  下载 ECDICT (约66MB)...')
     os.makedirs(TEMP_DIR, exist_ok=True)
     req = urllib.request.Request(
         ECDICT_URL,
         headers={'User-Agent': 'Mozilla/5.0'}
     )
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        with open(zip_path, 'wb') as f:
-            f.write(resp.read())
+    with urllib.request.urlopen(req, timeout=300) as resp:
+        with open(csv_path, 'wb') as f:
+            while True:
+                chunk = resp.read(1024 * 1024)
+                if not chunk:
+                    break
+                f.write(chunk)
     print('  下载完成')
-    return zip_path
+    return csv_path
 
 
-def parse_ecdict(zip_path):
-    print('  解压并解析 ECDICT...')
-    with zipfile.ZipFile(zip_path, 'r') as z:
-        csv_name = [n for n in z.namelist() if n.endswith('.csv')][0]
-        with z.open(csv_name) as f:
-            content = f.read().decode('utf-8')
+def parse_ecdict(csv_path):
+    print('  解析 ECDICT...')
+    with open(csv_path, 'r', encoding='utf-8') as f:
+        content = f.read()
 
     reader = csv.DictReader(io.StringIO(content))
-    by_level = {v: [] for v in TAG_MAP.values()}
+    all_rows = []
 
     for row in reader:
         tags = (row.get('tag') or '').strip()
@@ -79,15 +80,42 @@ def parse_ecdict(zip_path):
             continue
 
         first_trans = definition.split('\n')[0].strip()
+        first_trans = first_trans.rstrip('；;.,，')
 
+        if len(first_trans) < 1 or len(first_trans) > 12:
+            continue
+
+        try:
+            frq = int(row.get('frq') or 0)
+        except ValueError:
+            frq = 0
+
+        all_rows.append({
+            'word': word,
+            'phonetic': phonetic,
+            'translation': first_trans,
+            'pos': pos,
+            'tags': tags,
+            'frq': frq,
+        })
+
+    all_rows.sort(key=lambda r: r['frq'] if r['frq'] > 0 else 999999)
+
+    by_level = {v: [] for v in TAG_MAP.values()}
+    seen_translations = {v: set() for v in TAG_MAP.values()}
+
+    for row in all_rows:
         for tag_en, tag_zh in TAG_MAP.items():
-            if tag_en in tags and len(by_level[tag_zh]) < MAX_PER_LEVEL:
+            if tag_en in row['tags'] and len(by_level[tag_zh]) < MAX_PER_LEVEL:
+                if row['translation'] in seen_translations[tag_zh]:
+                    break
+                seen_translations[tag_zh].add(row['translation'])
                 by_level[tag_zh].append({
-                    'zh': first_trans,
-                    'en': word,
-                    'phonetic': phonetic,
-                    'pos': pos,
-                    'def': first_trans,
+                    'zh': row['translation'],
+                    'en': row['word'],
+                    'phonetic': row['phonetic'],
+                    'pos': row['pos'],
+                    'def': row['translation'],
                     'example': '',
                     'exampleZh': ''
                 })

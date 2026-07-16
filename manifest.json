@@ -20,7 +20,7 @@
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["words.js", "content.js"],
+      "js": ["words.js", "words_extra.js", "content.js"],
       "css": ["content.css"],
       "run_at": "document_idle"
     }
