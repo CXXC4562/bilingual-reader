@@ -108,7 +108,7 @@ def parse_ecdict(csv_path):
         for tag_en, tag_zh in TAG_MAP.items():
             if tag_en in row['tags'] and len(by_level[tag_zh]) < MAX_PER_LEVEL:
                 if row['translation'] in seen_translations[tag_zh]:
-                    break
+                    continue
                 seen_translations[tag_zh].add(row['translation'])
                 by_level[tag_zh].append({
                     'zh': row['translation'],

@@ -164,6 +164,10 @@
           <div class="stat-number" id="masteryRate">0%</div>
           <div class="stat-label">掌握率</div>
         </div>
+        <div class="stat-card">
+          <div class="stat-number" id="learnedWords">0</div>
+          <div class="stat-label">自动学习</div>
+        </div>
       </div>
 
       <div class="section">
@@ -178,6 +182,7 @@
         <div class="review-list" id="reviewList">
           <p class="empty-text">暂无待复习单词</p>
         </div>
+        <button class="btn btn-secondary blacklist-clear" id="clearProgress">清除全部学习记录</button>
       </div>
     </div>
 
@@ -206,8 +211,10 @@
         <div class="blacklist-input">
           <input type="text" id="blacklistInput" placeholder="输入域名，如 example.com">
           <button class="btn btn-primary" id="addBlacklist">添加</button>
+          <button class="btn btn-secondary" id="addCurrentSite">当前网站</button>
         </div>
         <div class="blacklist-list" id="blacklistList"></div>
+        <button class="btn btn-secondary blacklist-clear" id="clearBlacklist" style="display:none;">清空全部</button>
       </div>
     </div>
   </div>

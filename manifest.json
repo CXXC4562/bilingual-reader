@@ -4,6 +4,9 @@
   "version": "1.0.0",
   "description": "网页中文词替换为外语，沉浸式学习英语日语",
   "permissions": ["storage", "activeTab"],
+  "host_permissions": [
+    "https://api.mymemory.translated.net/*"
+  ],
   "action": {
     "default_popup": "popup.html",
     "default_icon": {

@@ -14,6 +14,16 @@ function escapeHtml(str) {
   return div.innerHTML;
 }
 
+function normalizeDomain(input) {
+  let s = input.trim().toLowerCase();
+  if (!s || /^chrome|^about:|^edge:|^moz-extension:/.test(s)) return '';
+  s = s.replace(/^https?:\/\//, '');
+  s = s.split('/')[0];
+  s = s.split(':')[0];
+  s = s.replace(/^www\./, '');
+  return s;
+}
+
 async function loadSettings() {
   try {
     const result = await chrome.storage.local.get('settings');
@@ -94,18 +104,21 @@ async function loadStatus() {
 
 async function loadStats() {
   try {
-    const result = await chrome.storage.local.get('learningProgress');
+    const result = await chrome.storage.local.get(['learningProgress', 'learnedWords']);
     const progress = result.learningProgress || {};
+    const learned = result.learnedWords || {};
     
     const total = Object.keys(progress).length;
     const known = Object.values(progress).filter(p => p.known).length;
     const unknown = total - known;
     const rate = total > 0 ? Math.round((known / total) * 100) : 0;
+    const learnedCount = Object.keys(learned).length;
     
     document.getElementById('totalWords').textContent = total;
     document.getElementById('knownWords').textContent = known;
     document.getElementById('unknownWords').textContent = unknown;
     document.getElementById('masteryRate').textContent = rate + '%';
+    document.getElementById('learnedWords').textContent = learnedCount;
     
     updateTrendChart(progress);
     updateReviewList(progress);
@@ -167,11 +180,15 @@ function updateReviewList(progress) {
 
 async function updateBlacklist() {
   const list = document.getElementById('blacklistList');
+  const clearBtn = document.getElementById('clearBlacklist');
   
   if (settings.blacklist.length === 0) {
     list.innerHTML = '<p class="empty-text">暂无黑名单网站</p>';
+    clearBtn.style.display = 'none';
     return;
   }
+  
+  clearBtn.style.display = 'block';
   
   list.innerHTML = settings.blacklist.map(site => {
     const safe = escapeHtml(site);
@@ -223,10 +240,14 @@ function initEventListeners() {
     });
   });
   
-  document.getElementById('densitySlider').addEventListener('input', async (e) => {
+  var densityTimer = null;
+  document.getElementById('densitySlider').addEventListener('input', (e) => {
     settings.density = parseInt(e.target.value);
     document.getElementById('densityValue').textContent = settings.density + '%';
-    await saveSettings();
+    if (densityTimer) clearTimeout(densityTimer);
+    densityTimer = setTimeout(async () => {
+      await saveSettings();
+    }, 500);
   });
   
   document.getElementById('showPhonetic').addEventListener('change', async (e) => {
@@ -251,20 +272,42 @@ function initEventListeners() {
   
   document.getElementById('addBlacklist').addEventListener('click', async () => {
     const input = document.getElementById('blacklistInput');
-    const site = input.value.trim();
-    
-    if (site && !settings.blacklist.includes(site)) {
-      settings.blacklist.push(site);
-      await saveSettings();
-      updateBlacklist();
-      input.value = '';
-    }
+    const site = normalizeDomain(input.value);
+    if (!site) return;
+    if (settings.blacklist.includes(site)) { input.value = ''; return; }
+    settings.blacklist.push(site);
+    await saveSettings();
+    updateBlacklist();
+    input.value = '';
+  });
+  
+  document.getElementById('addCurrentSite').addEventListener('click', async () => {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab || !tab.url) return;
+    const site = normalizeDomain(tab.url);
+    if (!site || settings.blacklist.includes(site)) return;
+    settings.blacklist.push(site);
+    await saveSettings();
+    updateBlacklist();
   });
   
   document.getElementById('blacklistInput').addEventListener('keypress', async (e) => {
     if (e.key === 'Enter') {
       document.getElementById('addBlacklist').click();
     }
+  });
+  
+  document.getElementById('clearBlacklist').addEventListener('click', async () => {
+    settings.blacklist = [];
+    await saveSettings();
+    updateBlacklist();
+  });
+
+  document.getElementById('clearProgress').addEventListener('click', async () => {
+    if (!confirm('确定清除所有学习记录？此操作不可撤销。')) return;
+    await chrome.storage.local.set({ learningProgress: {}, learnedWords: {} });
+    await loadSettings();
+    loadStats();
   });
   
   document.getElementById('exportJSON').addEventListener('click', exportJSON);
@@ -274,10 +317,11 @@ function initEventListeners() {
 
 async function exportJSON() {
   try {
-    const result = await chrome.storage.local.get(['settings', 'learningProgress']);
+    const result = await chrome.storage.local.get(['settings', 'learningProgress', 'learnedWords']);
     const data = {
       settings: result.settings || settings,
       learningProgress: result.learningProgress || {},
+      learnedWords: result.learnedWords || {},
       exportDate: new Date().toISOString()
     };
     
@@ -328,10 +372,18 @@ async function importFile(e) {
       if (file.name.endsWith('.json')) {
         const data = JSON.parse(content);
         if (data.settings) {
-          await chrome.storage.local.set({ settings: data.settings });
+          settings = { ...settings, ...data.settings };
+          await chrome.storage.local.set({ settings });
         }
         if (data.learningProgress) {
-          await chrome.storage.local.set({ learningProgress: data.learningProgress });
+          const existing = await chrome.storage.local.get('learningProgress');
+          const merged = { ...(existing.learningProgress || {}), ...data.learningProgress };
+          await chrome.storage.local.set({ learningProgress: merged });
+        }
+        if (data.learnedWords) {
+          const existing = await chrome.storage.local.get('learnedWords');
+          const merged = { ...(existing.learnedWords || {}), ...data.learnedWords };
+          await chrome.storage.local.set({ learnedWords: merged });
         }
       } else if (file.name.endsWith('.csv')) {
         const lines = content.split('\n');
@@ -358,7 +410,9 @@ async function importFile(e) {
           }
         }
         
-        await chrome.storage.local.set({ learningProgress: progress });
+        var existingProgress = await chrome.storage.local.get('learningProgress');
+        var mergedProgress = { ...(existingProgress.learningProgress || {}), ...progress };
+        await chrome.storage.local.set({ learningProgress: mergedProgress });
       }
       
       alert('导入成功！');

@@ -15,30 +15,73 @@
   let processedNodes = new WeakSet();
   let hoverCard = null;
   let currentWord = null;
+  let learnedWords = {};
+  let learningInProgress = false;
+
+  var SM2_INTERVALS = [0, 1, 3, 7, 14, 30, 60, 120];
+
+  function calculateNextReview(quality, reviewCount) {
+    if (quality < 3) {
+      return { interval: 1, reviewCount: 1 };
+    }
+    var idx = Math.min(reviewCount + 1, 7);
+    return {
+      interval: SM2_INTERVALS[idx] || 120,
+      reviewCount: reviewCount + 1
+    };
+  }
 
   function isBlacklisted() {
     if (!settings.blacklist || settings.blacklist.length === 0) return false;
-    const hostname = location.hostname;
+    const hostname = location.hostname.toLowerCase().replace(/^www\./, '');
     return settings.blacklist.some(site => {
-      return hostname === site || hostname.endsWith('.' + site);
+      var s = site.toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split(':')[0].replace(/^www\./, '');
+      return hostname === s || hostname.endsWith('.' + s);
     });
   }
 
   async function loadSettings() {
     try {
-      const result = await chrome.storage.local.get('settings');
+      const result = await chrome.storage.local.get(['settings', 'learnedWords']);
       if (result.settings) {
         settings = { ...settings, ...result.settings };
       }
+      learnedWords = result.learnedWords || {};
     } catch (e) {
       console.log('使用默认设置');
     }
     buildWordMap();
   }
 
+  function loadLearnedWordsIntoMap() {
+    Object.keys(learnedWords).forEach(function(zh) {
+      if (zh.length < 2) return;
+      if (wordMap.has(zh)) return;
+      var w = learnedWords[zh];
+      wordMap.set(zh, [{
+        zh: w.zh,
+        display: w.en,
+        phonetic: w.phonetic || '',
+        def: w.def || '',
+        pos: w.pos || '',
+        example: w.example || '',
+        exampleZh: w.exampleZh || '',
+        lang: 'en',
+        level: 'learned'
+      }]);
+    });
+  }
+
+  var LEVEL_ORDER = {
+    '高考': 1, '四级': 2, '六级': 3, '考研': 4, '托福': 5, '雅思': 6, 'GRE': 7,
+    'JLPT N5': 1, 'JLPT N4': 2, 'JLPT N3': 3, 'JLPT N2': 4, 'JLPT N1': 5
+  };
+
   function buildWordMap() {
     wordMap.clear();
     if (typeof WORD_DATABASE === 'undefined') return;
+
+    var collected = {};
 
     settings.languages.forEach(lang => {
       if (WORD_DATABASE[lang]) {
@@ -46,6 +89,7 @@
           if (WORD_DATABASE[lang][level]) {
             WORD_DATABASE[lang][level].forEach(word => {
               const key = word.zh;
+              if (key.length < 2) return;
               const displayWord = lang === 'ja' ? word.ja : word.en;
               const entry = { 
                 zh: word.zh, 
@@ -58,15 +102,32 @@
                 lang, 
                 level 
               };
-              if (wordMap.has(key)) {
-                wordMap.get(key).push(entry);
-              } else {
-                wordMap.set(key, [entry]);
-              }
+              if (!collected[key]) collected[key] = [];
+              collected[key].push(entry);
             });
           }
         });
       }
+    });
+
+    Object.keys(collected).forEach(key => {
+      var entries = collected[key];
+      var byLang = {};
+      entries.forEach(function(e) {
+        if (!byLang[e.lang]) byLang[e.lang] = [];
+        byLang[e.lang].push(e);
+      });
+      var filtered = [];
+      Object.keys(byLang).forEach(function(lang) {
+        var langEntries = byLang[lang];
+        var minPri = Math.min.apply(null, langEntries.map(function(e) {
+          return LEVEL_ORDER[e.level] || 99;
+        }));
+        langEntries.forEach(function(e) {
+          if ((LEVEL_ORDER[e.level] || 99) === minPri) filtered.push(e);
+        });
+      });
+      wordMap.set(key, filtered);
     });
   }
 
@@ -78,12 +139,7 @@
     return settings.enabled && wordMap.size > 0 && !isBlacklisted();
   }
 
-  function getRandomWord() {
-    const allEntries = [];
-    wordMap.forEach(entries => allEntries.push(...entries));
-    if (allEntries.length === 0) return null;
-    return allEntries[Math.floor(Math.random() * allEntries.length)];
-  }
+  var CJK_RE = /[\u4e00-\u9fff]/;
 
   function shouldReplaceThisWord() {
     return Math.random() < (settings.density / 100);
@@ -95,6 +151,8 @@
     if (!textNode.nodeValue.trim()) return;
 
     const text = textNode.nodeValue;
+    if (!CJK_RE.test(text)) return;
+
     const matches = [];
 
     wordMap.forEach((entries, chinese) => {
@@ -229,6 +287,7 @@
       <div class="bilingual-card-header">
         <span class="bilingual-word"></span>
         <span class="bilingual-level"></span>
+        <button class="bilingual-btn-speak" title="朗读">🔊</button>
       </div>
       <div class="bilingual-phonetic"></div>
       <div class="bilingual-definition"></div>
@@ -243,6 +302,16 @@
     `;
 
     document.body.appendChild(hoverCard);
+
+    hoverCard.querySelector('.bilingual-btn-speak').addEventListener('click', function(e) {
+      e.stopPropagation();
+      if (!currentWord) return;
+      var u = new SpeechSynthesisUtterance(currentWord.word);
+      u.lang = currentWord.lang === 'ja' ? 'ja-JP' : 'en-US';
+      u.rate = 0.9;
+      speechSynthesis.cancel();
+      speechSynthesis.speak(u);
+    });
 
     hoverCard.querySelector('.bilingual-btn-know').addEventListener('click', () => {
       markWordAsKnown(currentWord);
@@ -324,6 +393,8 @@
       const result = await chrome.storage.local.get('learningProgress');
       const progress = result.learningProgress || {};
       const key = `${wordData.lang}_${wordData.word}`;
+      const existing = progress[key];
+      var res = calculateNextReview(5, existing ? existing.reviewCount || 0 : 0);
       
       progress[key] = {
         word: wordData.word,
@@ -332,8 +403,8 @@
         level: wordData.level,
         known: true,
         lastReview: Date.now(),
-        nextReview: Date.now() + 24 * 60 * 60 * 1000,
-        reviewCount: (progress[key]?.reviewCount || 0) + 1
+        nextReview: Date.now() + res.interval * 86400000,
+        reviewCount: res.reviewCount
       };
       
       await chrome.storage.local.set({ learningProgress: progress });
@@ -349,6 +420,8 @@
       const result = await chrome.storage.local.get('learningProgress');
       const progress = result.learningProgress || {};
       const key = `${wordData.lang}_${wordData.word}`;
+      const existing = progress[key];
+      var res = calculateNextReview(1, existing ? existing.reviewCount || 0 : 0);
       
       progress[key] = {
         word: wordData.word,
@@ -357,8 +430,8 @@
         level: wordData.level,
         known: false,
         lastReview: Date.now(),
-        nextReview: Date.now() + 10 * 60 * 1000,
-        reviewCount: (progress[key]?.reviewCount || 0) + 1
+        nextReview: Date.now() + res.interval * 86400000,
+        reviewCount: res.reviewCount
       };
       
       await chrome.storage.local.set({ learningProgress: progress });
@@ -390,6 +463,20 @@
           }
           hoverTimeout = null;
         }, 300);
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && hoverCard && hoverCard.style.display === 'block') {
+        hideHoverCard();
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      if (hoverCard && hoverCard.style.display === 'block') {
+        if (!e.target.closest('.bilingual-hover-card') && !e.target.closest('.bilingual-replaced')) {
+          hideHoverCard();
+        }
       }
     });
   }
@@ -493,13 +580,106 @@
     return true;
   });
 
+  function extractCandidateWords() {
+    var counts = {};
+    var walker = document.createTreeWalker(
+      document.body,
+      NodeFilter.SHOW_TEXT,
+      {
+        acceptNode(node) {
+          var parent = node.parentElement;
+          if (!parent) return NodeFilter.FILTER_REJECT;
+          if (parent.closest('script,style,textarea,input,code,pre,iframe')) return NodeFilter.FILTER_REJECT;
+          if (parent.closest('.bilingual-replaced, .bilingual-hover-card')) return NodeFilter.FILTER_REJECT;
+          if (!CJK_RE.test(node.nodeValue)) return NodeFilter.FILTER_REJECT;
+          return NodeFilter.FILTER_ACCEPT;
+        }
+      },
+      false
+    );
+
+    var node;
+    while (node = walker.nextNode()) {
+      var text = node.nodeValue;
+      var chineseRuns = text.match(/[\u4e00-\u9fff]+/g) || [];
+      chineseRuns.forEach(function(run) {
+        for (var len = 2; len <= 4 && len <= run.length; len++) {
+          for (var i = 0; i <= run.length - len; i++) {
+            var candidate = run.substr(i, len);
+            if (!wordMap.has(candidate) && !counts[candidate]) {
+              counts[candidate] = 0;
+            }
+            if (!wordMap.has(candidate)) counts[candidate]++;
+          }
+        }
+      });
+    }
+
+    var sorted = Object.keys(counts)
+      .filter(function(w) { return counts[w] >= 2; })
+      .sort(function(a, b) { return counts[b] - counts[a]; })
+      .slice(0, 15);
+
+    return sorted;
+  }
+
+  function learnNewWords() {
+    if (learningInProgress || !settings.enabled || !shouldReplace()) return;
+    learningInProgress = true;
+
+    var candidates = extractCandidateWords();
+    if (candidates.length === 0) {
+      learningInProgress = false;
+      return;
+    }
+
+    chrome.runtime.sendMessage(
+      { action: 'translateBatch', words: candidates },
+      function(response) {
+        if (response && response.results) {
+          var newCount = 0;
+          Object.keys(response.results).forEach(function(zh) {
+            var en = response.results[zh];
+            if (en && !wordMap.has(zh)) {
+              learnedWords[zh] = {
+                zh: zh, en: en, phonetic: '', pos: '', def: en,
+                example: '', exampleZh: '', lang: 'en', level: 'learned'
+              };
+              wordMap.set(zh, [{
+                zh: zh, display: en, phonetic: '', def: en, pos: '',
+                example: '', exampleZh: '', lang: 'en', level: 'learned'
+              }]);
+              newCount++;
+            }
+          });
+          if (newCount > 0) {
+            processElement(document.body);
+          }
+        }
+        learningInProgress = false;
+      }
+    );
+  }
+
   async function init() {
     await loadSettings();
+    loadLearnedWordsIntoMap();
     initEventListeners();
     observeDOMChanges();
     if (settings.enabled) {
       processElement(document.body);
+      setTimeout(learnNewWords, 2000);
     }
+
+    var lastUrl = location.href;
+    setInterval(function() {
+      if (location.href !== lastUrl) {
+        lastUrl = location.href;
+        if (settings.enabled && !learningInProgress) {
+          setTimeout(learnNewWords, 2000);
+        }
+      }
+    }, 5000);
   }
 
   if (document.readyState === 'loading') {

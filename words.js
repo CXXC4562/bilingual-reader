@@ -64,7 +64,7 @@ const WORD_DATABASE = {
       { zh: "布局", en: "layout", phonetic: "/ˈleɪaʊt/", pos: "n.", def: "布局;设计", example: "strategic layout", exampleZh: "战略布局" },
       { zh: "落地", en: "implementation", phonetic: "/ˌɪmplɪmenˈteɪʃn/", pos: "n.", def: "实施;落地", example: "project implementation", exampleZh: "项目落地" },
       { zh: "闭环", en: "closed-loop", phonetic: "/kləʊzd luːp/", pos: "adj.", def: "闭环的", example: "closed-loop system", exampleZh: "闭环系统" },
-      { zh: "降本增效", en: "cost reduction", phonetic: "/kɒst rɪˈdʌkʃn/", pos: "n.", def: "降本增效", example: "cost reduction and efficiency", exampleZh: "降本增效" }
+      { zh: "降本增效", en: "economize", phonetic: "/ɪˈkɒnəmaɪz/", pos: "v.", def: "节约;降本增效", example: "economize on costs", exampleZh: "节约成本" }
     ],
     考研: [
       { zh: "辩证", en: "dialectical", phonetic: "/ˌdaɪəˈlektɪkl/", pos: "adj.", def: "辩证的;矛盾的", example: "dialectical materialism", exampleZh: "辩证唯物主义" },
@@ -130,7 +130,7 @@ const WORD_DATABASE = {
       { zh: "犯罪", en: "crime", phonetic: "/kraɪm/", pos: "n.", def: "犯罪;罪行", example: "cyber crime", exampleZh: "网络犯罪" },
       { zh: "贫困", en: "poverty", phonetic: "/ˈpɒvəti/", pos: "n.", def: "贫困;贫乏", example: "extreme poverty", exampleZh: "极端贫困" },
       { zh: "就业", en: "employment", phonetic: "/ɪmˈplɔɪmənt/", pos: "n.", def: "就业;雇用", example: "full employment", exampleZh: "充分就业" },
-      { zh: "科技", en: "innovation", phonetic: "/ˌɪnəˈveɪʃn/", pos: "n.", def: "创新;革新", example: "technological innovation", exampleZh: "技术创新" }
+      { zh: "创新", en: "innovation", phonetic: "/ˌɪnəˈveɪʃn/", pos: "n.", def: "创新;革新", example: "technological innovation", exampleZh: "技术创新" }
     ],
     GRE: [
       { zh: "悖论", en: "paradox", phonetic: "/ˈpærədɒks/", pos: "n.", def: "悖论;矛盾", example: "apparent paradox", exampleZh: "表面悖论" },

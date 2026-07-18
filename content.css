@@ -50,6 +50,7 @@
   font-size: 20px;
   font-weight: 600;
   color: #1a1a1a;
+  flex: 1;
 }
 
 .bilingual-level {
@@ -58,6 +59,20 @@
   background: #f0f0f0;
   border-radius: 4px;
   color: #666;
+}
+
+.bilingual-btn-speak {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 16px;
+  padding: 0;
+  opacity: 0.6;
+  transition: opacity 0.2s ease;
+}
+
+.bilingual-btn-speak:hover {
+  opacity: 1;
 }
 
 .bilingual-phonetic {
